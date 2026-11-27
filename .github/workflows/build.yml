@@ -70,7 +70,13 @@ jobs:
       - name: Prepare kernel tree and build symvers for 6.6
         run: |
           cd ~/OSS/common
-          CLANG_PREBUILT_BIN=$(grep -E '^CLANG_PREBUILT_BIN=' build.config.common | cut -d= -f2)
+          # Source the config rather than grep its assignment: build.config.common
+          # sources build.config.constants, which defines CLANG_VERSION used in
+          # CLANG_PREBUILT_BIN. Grepping leaves the ${CLANG_VERSION} placeholder
+          # literal and makes the path check fail before the build starts.
+          export ROOT_DIR="$HOME/OSS"
+          export KERNEL_DIR=common
+          source build.config.common
           echo "Resolved CLANG_PREBUILT_BIN: '$CLANG_PREBUILT_BIN'"
           if [ -z "$CLANG_PREBUILT_BIN" ] || [ ! -d "$HOME/OSS/$CLANG_PREBUILT_BIN" ]; then
             echo "::error::CLANG_PREBUILT_BIN not found in build.config.common, or the resolved directory doesn't exist."
