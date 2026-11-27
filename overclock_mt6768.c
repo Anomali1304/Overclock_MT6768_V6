@@ -18,6 +18,7 @@
 #include <linux/kthread.h>
 #include <linux/energy_model.h>
 #include <linux/mm.h>
+#include <linux/version.h>
 
 static atomic_t oc_mt6768_suspended = ATOMIC_INIT(0);
 
@@ -430,9 +431,8 @@ static __nocfi int krp_gpufreq_commit_entry(struct kretprobe_instance *ri,
 }
 
 static __nocfi int krp_gpufreq_commit_ret(struct kretprobe_instance *ri,
-					  struct pt_regs *regs)
+						struct pt_regs *regs)
 {
-	struct gpu_commit_args *a = (struct gpu_commit_args *)ri->data;
 	if (atomic_read(&oc_mt6768_suspended))
 		return 0;
 	return 0;
@@ -818,8 +818,40 @@ static __nocfi int quiesce_off_idx0(struct cpufreq_policy *pol, int cluster_id,
 	return -ETIMEDOUT;
 }
 
+static unsigned int read_em_top(unsigned int cpu)
+{
+	struct em_perf_domain *pd = em_cpu_get(cpu);
+	unsigned int freq = 0;
+
+	if (!pd || !pd->nr_perf_states)
+		return 0;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	/* 6.6 stores the table behind RCU; callers must not retain this pointer. */
+	rcu_read_lock();
+	{
+		struct em_perf_state *states = em_perf_state_from_pd(pd);
+
+		if (states)
+			freq = states[pd->nr_perf_states - 1].frequency;
+	}
+	rcu_read_unlock();
+#else
+	if (pd->table)
+		freq = pd->table[pd->nr_perf_states - 1].frequency;
+#endif
+	return freq;
+}
+
 static int patch_em_top(unsigned int cpu, unsigned int khz)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	/*
+	 * Kernel 6.6 made EM perf tables RCU-managed and provides no public API
+	 * for replacing an individual state's frequency. Keep the stock table
+	 * untouched rather than writing through an RCU pointer unsafely.
+	 */
+	return -EOPNOTSUPP;
+#else
 	struct em_perf_domain *pd = em_cpu_get(cpu);
 	struct em_perf_state *top;
 
@@ -828,6 +860,7 @@ static int patch_em_top(unsigned int cpu, unsigned int khz)
 	top = &pd->table[pd->nr_perf_states - 1];
 	top->frequency = khz;
 	return 0;
+#endif
 }
 
 /*
@@ -957,8 +990,14 @@ static __nocfi void sys_expose(struct cpufreq_policy *pol, struct mt_cpu_dvfs_mi
 				CPU_RES("%s: user QoS max is %d, policy->max not raised\n", label, req_val);
 		}
 	}
-	if (patch_em_top(c->cpu_id, new_khz))
-		CPU_RES("%s: no EM perf domain for cpu%u (thermal cooling may still pin stock max)\n", label, c->cpu_id);
+		{
+			int em_ret = patch_em_top(c->cpu_id, new_khz);
+
+			if (em_ret == -EOPNOTSUPP)
+				CPU_RES("%s: kernel 6.6 EM table left stock (safe in-place update unavailable)\n", label);
+			else if (em_ret)
+				CPU_RES("%s: no EM perf domain for cpu%u (thermal cooling may still pin stock max)\n", label, c->cpu_id);
+		}
 }
 
 /* Patch idx0 (highest OPP) of one cluster in the CSRAM PVT table that the
@@ -1202,8 +1241,8 @@ static __nocfi void sys_view_one(int cid, const char *label, size_t *off)
 	if (ref)
 		csram = (readl((void __iomem *)(ref + cid * 36)) & 0xFFFF) * 1000U;
 	pd = em_cpu_get(c->cpu_id);
-	if (pd && pd->table && pd->nr_perf_states)
-		em = pd->table[pd->nr_perf_states - 1].frequency;
+	if (pd)
+		em = read_em_top(c->cpu_id);
 	st = stats_get(pol);
 	if (st)
 		stat0 = st->freq_table[0];
@@ -1496,5 +1535,5 @@ module_exit(oc_mt6768_exit);
 
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("Anomali1304 (original MT6789/rock module); ported to MT6768/moon");
-MODULE_DESCRIPTION("GPU (working_table) + CPU (cpu_dvfs[] top-index) OC for MediaTek MT6768 — Xiaomi 'moon', ported from the MT6789/rock module (CPU side rewritten for moon's actual mt-cpufreq driver). UNTESTED PORT for the CPU half — verify on real hardware before trusting it. GPU half has been dump-tested on real hardware.");
-MODULE_VERSION("0.6.1-mt6768-driverpll-untested");
+MODULE_DESCRIPTION("Initial Linux 6.6 compatibility port for MT6768/Moon; compile-checked against a Samsung reference tree, not validated or load-tested on Moon hardware.");
+MODULE_VERSION("0.6.2-kernel66-port-untested");

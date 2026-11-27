@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, '6.6']
     paths:
       - 'overclock_mt6768.c'
       - 'Makefile'
@@ -16,7 +16,6 @@ on:
 
 env:
   GKI_MANIFEST_URL: https://android.googlesource.com/kernel/manifest
-  GKI_MANIFEST_BRANCH: common-android12-5.10-lts
 
 jobs:
   build:
@@ -32,6 +31,15 @@ jobs:
           curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > /tmp/repo
           chmod +x /tmp/repo
           sudo mv /tmp/repo /usr/local/bin/repo
+
+      - name: Select GKI manifest branch
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "6.6" || "$GITHUB_BASE_REF" == "6.6" ]]; then
+            echo "GKI_MANIFEST_BRANCH=common-android15-6.6-2026-10" >> "$GITHUB_ENV"
+          else
+            echo "GKI_MANIFEST_BRANCH=common-android12-5.10-lts" >> "$GITHUB_ENV"
+          fi
+          echo "Selected GKI manifest: $(grep '^GKI_MANIFEST_BRANCH=' "$GITHUB_ENV" | tail -1 | cut -d= -f2)"
 
       - name: Sync GKI common kernel
         run: |
@@ -59,7 +67,7 @@ jobs:
           fi
           echo "config=$CANDIDATE" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare kernel tree (modules_prepare, no vmlinux/LTO build)
+      - name: Prepare kernel tree and build symvers for 6.6
         run: |
           cd ~/OSS/common
           CLANG_PREBUILT_BIN=$(grep -E '^CLANG_PREBUILT_BIN=' build.config.common | cut -d= -f2)
@@ -87,6 +95,11 @@ jobs:
             exit 1
           fi
           make $MAKE_TOOLCHAIN_ARGS -j"$(nproc)" modules_prepare
+          if [[ "$GITHUB_REF_NAME" == "6.6" || "$GITHUB_BASE_REF" == "6.6" ]]; then
+            # MODVERSIONS needs the common-kernel Module.symvers. modules_prepare
+            # alone does not produce it; building Image also validates this tree.
+            make $MAKE_TOOLCHAIN_ARGS -j"$(nproc)" Image
+          fi
 
       - name: check-clang
         working-directory: overclock_mt6768
