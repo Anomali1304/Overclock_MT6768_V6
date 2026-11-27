@@ -16,9 +16,9 @@ These similarities make Samsung's tree useful as a 6.6 API reference, but do not
 
 ## Compile check
 
-A compile-only check of `overclock_mt6768.o` succeeded against the Samsung tree's common kernel 6.6.50 headers after preparing a GKI defconfig. The full module link/modpost did not pass because the common tree had no completed `Module.symvers`; that output therefore is not a usable `.ko` and is not evidence of loadability. The test used GCC with the module's Clang-only `--target` flag overridden. It did not test vendor symbol resolution or CFI/KMI compatibility.
+A local compile-only check of `overclock_mt6768.o` succeeded against the Samsung tree's common kernel 6.6.50 headers; that earlier check did not produce a usable `.ko`. A later GitHub Actions build completed successfully on run `45983149718` (commit `8e013e9`): it built the GKI `Image` and in-tree modules, passed modpost, verified the external module, and uploaded the `overclock_mt6768.ko` artifact. The artifact vermagic is `6.6.143-4k-ge6c23f621ca6 SMP preempt mod_unload modversions aarch64`.
 
-The GitHub Actions workflow now selects `common-android15-6.6-2026-10` when run from branch `6.6`. For that branch it builds the common GKI `Image` to generate `Module.symvers` before compiling and uploading the module artifact. The workflow artifact is still a generic-GKI build, not a Moon vendor-kernel build.
+The GitHub Actions workflow selects `common-android15-6.6-2026-10` when run from branch `6.6`. It builds both the common GKI `Image` and in-tree modules; `modules_prepare` and `Image` alone did not create the `Module.symvers` required by external-module modpost. The successful artifact can be downloaded from the Actions run, but it is still a generic-GKI build, not a Moon vendor-kernel build.
 
 ## Still required before Moon support
 
