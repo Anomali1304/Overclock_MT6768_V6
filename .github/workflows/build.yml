@@ -106,9 +106,10 @@ jobs:
           fi
           make $MAKE_TOOLCHAIN_ARGS -j"$(nproc)" modules_prepare
           if [[ "$GITHUB_REF_NAME" == "6.6" || "$GITHUB_BASE_REF" == "6.6" ]]; then
-            # MODVERSIONS needs the common-kernel Module.symvers. modules_prepare
-            # alone does not produce it; building Image also validates this tree.
-            make $MAKE_TOOLCHAIN_ARGS -j"$(nproc)" Image
+            # modules_prepare and Image alone do not create Module.symvers.
+            # Build in-tree modules as well so modpost emits the symbol/CRC
+            # table required to link this out-of-tree module with MODVERSIONS.
+            make $MAKE_TOOLCHAIN_ARGS -j"$(nproc)" Image modules
           fi
 
       - name: check-clang
