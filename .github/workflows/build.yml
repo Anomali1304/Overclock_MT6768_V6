@@ -87,6 +87,10 @@ jobs:
             exit 1
           fi
           export PATH="$HOME/OSS/$CLANG_PREBUILT_BIN:$PATH"
+          # GitHub Actions runs each step in a fresh shell. Persist the resolved
+          # absolute path so later Makefile steps don't see the literal
+          # ${CLANG_VERSION} placeholder from build.config.common.
+          echo "CLANG_PATH=$HOME/OSS/$CLANG_PREBUILT_BIN" >> "$GITHUB_ENV"
           echo "Using clang: $(which clang)"
           clang --version
           MAKE_TOOLCHAIN_ARGS="ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1"
@@ -109,11 +113,11 @@ jobs:
 
       - name: check-clang
         working-directory: overclock_mt6768
-        run: make check-clang WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
+        run: make check-clang CLANG_PATH="$CLANG_PATH" WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
 
       - name: Build module
         working-directory: overclock_mt6768
-        run: make WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
+        run: make CLANG_PATH="$CLANG_PATH" WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
 
       - name: Verify output
         working-directory: overclock_mt6768
