@@ -55,7 +55,7 @@ jobs:
           KOUT="$RUNNER_TEMP/mtk/out"
           make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
           grep -E '^CONFIG_(CFI_CLANG|KALLSYMS_ALL|KPROBES|MODULES|MODVERSIONS)=' "$KOUT/.config" || true
-          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" Image modules
+          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 HOSTCC=gcc -j"$(nproc)" Image modules
           test -s "$KOUT/Module.symvers"
 
       - name: Build external module against the 6.6 reference kernel
