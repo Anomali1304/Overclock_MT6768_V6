@@ -1,0 +1,86 @@
+name: MT6768 MediaTek 6.6 reference compile-only
+
+on:
+  push:
+    branches: [ci/mtk66-moon-reference]
+    paths:
+      - 'overclock_mt6768.c'
+      - 'Makefile'
+      - '.github/workflows/mt6768-mediatek66-reference.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout module
+        uses: actions/checkout@v4
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential clang dwarves flex gcc-aarch64-linux-gnu libelf-dev libncurses-dev libssl-dev lld llvm
+
+      - name: Fetch MediaTek 6.6 kernel and MT6768 device modules
+        run: |
+          mkdir -p "$RUNNER_TEMP/mtk"
+          git clone --depth=1 --single-branch --branch lineage-22.1 \
+            https://github.com/Mayuri-Chan/android_kernel_mediatek_6.6.git \
+            "$RUNNER_TEMP/mtk/kernel-6.6"
+          git clone --depth=1 --single-branch --branch lineage-22.1 \
+            https://github.com/Mayuri-Chan/MTK_kernel_device_modules_6.6.git \
+            "$RUNNER_TEMP/mtk/kernel_device_modules-6.6"
+          {
+            echo "kernel_repo=Mayuri-Chan/android_kernel_mediatek_6.6"
+            echo "kernel_branch=lineage-22.1"
+            echo "kernel_commit=$(git -C "$RUNNER_TEMP/mtk/kernel-6.6" rev-parse HEAD)"
+            echo "kernel_release=$(sed -n 's/^VERSION = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile")-$(sed -n 's/^PATCHLEVEL = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile").$(sed -n 's/^SUBLEVEL = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile")"
+            echo "device_modules_repo=Mayuri-Chan/MTK_kernel_device_modules_6.6"
+            echo "device_modules_branch=lineage-22.1"
+            echo "device_modules_commit=$(git -C "$RUNNER_TEMP/mtk/kernel_device_modules-6.6" rev-parse HEAD)"
+          } | tee "$RUNNER_TEMP/mtk/source-manifest.txt"
+          test -f "$RUNNER_TEMP/mtk/kernel_device_modules-6.6/drivers/gpu/mediatek/gpufreq/v2_legacy/gpufreq_mt6768.c"
+          test -f "$RUNNER_TEMP/mtk/kernel_device_modules-6.6/drivers/misc/mediatek/cpufreq_v2/src/plat_k68/mtk_cpufreq_config.h"
+          grep -q 'id_to_cpu_dvfs' "$RUNNER_TEMP/mtk/kernel_device_modules-6.6/drivers/misc/mediatek/cpufreq_v2/src/mtk_cpufreq_main.c"
+          grep -q 'gpufreq_commit' "$RUNNER_TEMP/mtk/kernel_device_modules-6.6/drivers/gpu/mediatek/gpufreq/v2_legacy/gpufreq_v2_legacy.c"
+          cat "$RUNNER_TEMP/mtk/source-manifest.txt"
+
+      - name: Configure and build 6.6 common kernel and in-tree modules
+        run: |
+          KERNEL_SRC="$RUNNER_TEMP/mtk/kernel-6.6"
+          KOUT="$RUNNER_TEMP/mtk/out"
+          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
+          grep -E '^CONFIG_(CFI_CLANG|KALLSYMS_ALL|KPROBES|MODULES|MODVERSIONS)=' "$KOUT/.config" || true
+          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 -j"$(nproc)" Image modules
+          test -s "$KOUT/Module.symvers"
+
+      - name: Build external module against the 6.6 reference kernel
+        run: |
+          KOUT="$RUNNER_TEMP/mtk/out"
+          KBUILD_MODPOST_WARN=1 make CLANG_PATH=/usr/bin WORKSPACE="$RUNNER_TEMP/mtk" KDIR="$KOUT"
+
+      - name: Verify compile-only artifact
+        run: |
+          test -s overclock_mt6768.ko
+          file overclock_mt6768.ko
+          strings overclock_mt6768.ko | grep '^vermagic='
+          modinfo overclock_mt6768.ko | grep -E '^(name|version|depends|vermagic):' || true
+          {
+            cat "$RUNNER_TEMP/mtk/source-manifest.txt"
+            echo "module_commit=$GITHUB_SHA"
+            echo "module_mode=compile-only; never installed or loaded"
+          } > "$RUNNER_TEMP/mtk/build-manifest.txt"
+          cat "$RUNNER_TEMP/mtk/build-manifest.txt"
+          echo "This is a MediaTek 6.6/MT6768 source-reference build, not a Moon device-matched kernel build. Do not install or load this artifact."
+
+      - name: Upload compile-only artifact and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: overclock_mt6768-mtk66-reference-compile-only
+          path: |
+            overclock_mt6768.ko
+            ${{ runner.temp }}/mtk/build-manifest.txt
