@@ -2,7 +2,7 @@ name: MT6768 MediaTek 6.6 reference compile-only
 
 on:
   push:
-    branches: [ci/mtk66-moon-reference]
+    branches: [ci/mtk66-moon-reference, fix/6.6-insmod-reboot]
     paths:
       - 'overclock_mt6768.c'
       - 'Makefile'

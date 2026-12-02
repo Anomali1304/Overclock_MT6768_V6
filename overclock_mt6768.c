@@ -413,31 +413,6 @@ static const struct kernel_param_ops gpu_opp_table_ops = { .get = gpu_opp_table_
 module_param_cb(gpu_opp_table, &gpu_opp_table_ops, NULL, 0444);
 MODULE_PARM_DESC(gpu_opp_table, "READ-ONLY: live GPU OPP table dump (freq/volt/vsram), recomputed on every read");
 
-static struct kretprobe krp_gpufreq_commit;
-
-struct gpu_commit_args {
-	enum gpufreq_target target;
-	int                 oppidx;
-};
-
-static __nocfi int krp_gpufreq_commit_entry(struct kretprobe_instance *ri,
-					    struct pt_regs *regs)
-{
-	struct gpu_commit_args *a = (struct gpu_commit_args *)ri->data;
-
-	a->target = (enum gpufreq_target)(regs->regs[0] & 0xFFFFFFFFu);
-	a->oppidx = (int)(regs->regs[1] & 0xFFFFFFFFu);
-	return 0;
-}
-
-static __nocfi int krp_gpufreq_commit_ret(struct kretprobe_instance *ri,
-						struct pt_regs *regs)
-{
-	if (atomic_read(&oc_mt6768_suspended))
-		return 0;
-	return 0;
-}
-
 static int lazy_map_hw(void)
 {
 	if (g_hw_mapped)
@@ -1478,16 +1453,6 @@ static int __init oc_mt6768_init(void)
 		pr_warn("oc_mt6768: kallsyms_lookup_name not found — GPU PCW change fails safe, and GED sync is unavailable\n");
 	}
 
-	memset(&krp_gpufreq_commit, 0, sizeof(krp_gpufreq_commit));
-	krp_gpufreq_commit.kp.symbol_name = "gpufreq_commit";
-	krp_gpufreq_commit.entry_handler  = krp_gpufreq_commit_entry;
-	krp_gpufreq_commit.handler        = krp_gpufreq_commit_ret;
-	krp_gpufreq_commit.data_size      = sizeof(struct gpu_commit_args);
-	krp_gpufreq_commit.maxactive      = 4;
-	ret = register_kretprobe(&krp_gpufreq_commit);
-	if (ret < 0)
-		pr_warn("oc_mt6768: kretprobe gpufreq_commit failed (%d)\n", ret);
-
 	pr_info("oc_mt6768: CPU OC patches CSRAM PVT idx0, capped at stock idx0 +%d%% per cluster\n",
 		MAX_OC_PERCENT_OVER_STOCK);
 
@@ -1512,9 +1477,6 @@ static void __exit oc_mt6768_exit(void)
 		destroy_workqueue(g_oc_wq);
 		g_oc_wq = NULL;
 	}
-
-	if (krp_gpufreq_commit.kp.addr)
-		unregister_kretprobe(&krp_gpufreq_commit);
 
 	mutex_lock(&oc_lock);
 	gpu_restore_working_table();
