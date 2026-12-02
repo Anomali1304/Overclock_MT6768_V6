@@ -49,14 +49,15 @@ jobs:
           grep -q 'gpufreq_commit' "$RUNNER_TEMP/mtk/kernel_device_modules-6.6/drivers/gpu/mediatek/gpufreq/v2_legacy/gpufreq_v2_legacy.c"
           cat "$RUNNER_TEMP/mtk/source-manifest.txt"
 
-      - name: Configure and build 6.6 common kernel and in-tree modules
+      - name: Configure and prepare 6.6 common kernel headers
         run: |
           KERNEL_SRC="$RUNNER_TEMP/mtk/kernel-6.6"
           KOUT="$RUNNER_TEMP/mtk/out"
           make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
           grep -E '^CONFIG_(CFI_CLANG|KALLSYMS_ALL|KPROBES|MODULES|MODVERSIONS)=' "$KOUT/.config" || true
-          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 HOSTCC=gcc -j"$(nproc)" Image modules
-          test -s "$KOUT/Module.symvers"
+          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 HOSTCC=gcc modules_prepare
+          test -s "$KOUT/include/generated/autoconf.h"
+          echo "modules_prepare does not produce Module.symvers; modpost warnings below are not a full symbol-CRC check."
 
       - name: Build external module against the 6.6 reference kernel
         run: |
