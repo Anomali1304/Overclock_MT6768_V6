@@ -54,7 +54,9 @@ jobs:
           KERNEL_SRC="$RUNNER_TEMP/mtk/kernel-6.6"
           KOUT="$RUNNER_TEMP/mtk/out"
           make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
-          grep -E '^CONFIG_(CFI_CLANG|KALLSYMS_ALL|KPROBES|MODULES|MODVERSIONS)=' "$KOUT/.config" || true
+          "$KERNEL_SRC/scripts/config" --file "$KOUT/.config" --disable DEBUG_INFO_BTF --disable DEBUG_INFO_BTF_MODULES
+          make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          grep -E '^CONFIG_(CFI_CLANG|DEBUG_INFO_BTF|DEBUG_INFO_BTF_MODULES|KALLSYMS_ALL|KPROBES|MODULES|MODVERSIONS)=' "$KOUT/.config" || true
           make -C "$KERNEL_SRC" O="$KOUT" ARCH=arm64 LLVM=1 LLVM_IAS=1 HOSTCC=gcc modules_prepare
           test -s "$KOUT/include/generated/autoconf.h"
           echo "modules_prepare does not produce Module.symvers; modpost warnings below are not a full symbol-CRC check."
@@ -73,6 +75,8 @@ jobs:
           {
             cat "$RUNNER_TEMP/mtk/source-manifest.txt"
             echo "module_commit=$GITHUB_SHA"
+            echo "kernel_config=gki_defconfig; BTF debug info disabled for preparation; CFI/KPROBES/MODVERSIONS retained"
+            echo "modpost=KBUILD_MODPOST_WARN=1; Module.symvers intentionally absent from modules_prepare"
             echo "module_mode=compile-only; never installed or loaded"
           } > "$RUNNER_TEMP/mtk/build-manifest.txt"
           cat "$RUNNER_TEMP/mtk/build-manifest.txt"
