@@ -94,6 +94,17 @@ static struct gpufreq_opp_info **sym_ged_g_working_table;
 typedef unsigned long (*fn_kallsyms_lookup_name_t)(const char *name);
 static fn_kallsyms_lookup_name_t sym_kallsyms_lookup_name;
 
+/*
+ * kallsyms_lookup_name is resolved dynamically rather than through an
+ * exported symbol declaration. Keep any KCFI opt-out limited to this call.
+ */
+static __nocfi unsigned long call_kallsyms_lookup_name(const char *name)
+{
+	if (!sym_kallsyms_lookup_name)
+		return 0;
+	return sym_kallsyms_lookup_name(name);
+}
+
 typedef bool (*fn_mtk_fh_set_rate_t)(const char *name, unsigned long dds, int postdiv);
 /*
  * On moon `mtk_fh_set_rate` is NOT a function: drivers/clk/mediatek/clk-pll.c
@@ -1428,7 +1439,7 @@ static int __init oc_mt6768_init(void)
 	addr = resolve_ksym("kallsyms_lookup_name");
 	if (addr) {
 		sym_kallsyms_lookup_name = (fn_kallsyms_lookup_name_t)addr;
-		addr = sym_kallsyms_lookup_name("mtk_fh_set_rate");
+		addr = call_kallsyms_lookup_name("mtk_fh_set_rate");
 		if (addr)
 
 			sym_mtk_fh_set_rate_pp = (fn_mtk_fh_set_rate_t *)addr;
@@ -1436,7 +1447,7 @@ static int __init oc_mt6768_init(void)
 			pr_warn("oc_mt6768: mtk_fh_set_rate not found — GPU PCW change fails safe\n");
 
 
-		addr = sym_kallsyms_lookup_name("g_working_table");
+		addr = call_kallsyms_lookup_name("g_working_table");
 		if (addr) {
 			sym_ged_g_working_table = (struct gpufreq_opp_info **)addr;
 			pr_info("oc_mt6768: found GED's g_working_table via kallsyms — current_freqency will reflect OC\n");
@@ -1444,7 +1455,7 @@ static int __init oc_mt6768_init(void)
 			pr_warn("oc_mt6768: g_working_table not found via kallsyms (CONFIG_KALLSYMS_ALL off, ged.ko not loaded yet, or gpufreq v1 build) — GPU OC still applies at hardware level, but /sys/kernel/ged/hal/current_freqency will keep showing stock freq\n");
 		}
 
-		addr = sym_kallsyms_lookup_name("recordRef");
+		addr = call_kallsyms_lookup_name("recordRef");
 		if (addr)
 			sym_recordRef_pp = (u32 **)addr;
 		else
