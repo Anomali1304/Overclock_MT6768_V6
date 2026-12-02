@@ -23,7 +23,7 @@ jobs:
       - name: Install kernel build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential clang dwarves flex gcc-aarch64-linux-gnu libelf-dev libncurses-dev libssl-dev lld llvm
+          sudo apt-get install -y bc bison build-essential clang dwarves flex gcc-aarch64-linux-gnu kmod libelf-dev libncurses-dev libssl-dev lld llvm
 
       - name: Fetch MediaTek 6.6 kernel and MT6768 device modules
         run: |
@@ -38,7 +38,11 @@ jobs:
             echo "kernel_repo=Mayuri-Chan/android_kernel_mediatek_6.6"
             echo "kernel_branch=lineage-22.1"
             echo "kernel_commit=$(git -C "$RUNNER_TEMP/mtk/kernel-6.6" rev-parse HEAD)"
-            echo "kernel_release=$(sed -n 's/^VERSION = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile")-$(sed -n 's/^PATCHLEVEL = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile").$(sed -n 's/^SUBLEVEL = //p' "$RUNNER_TEMP/mtk/kernel-6.6/Makefile")"
+            KERNEL_MAKEFILE="$RUNNER_TEMP/mtk/kernel-6.6/Makefile"
+            KERNEL_VERSION=$(sed -n 's/^VERSION = //p' "$KERNEL_MAKEFILE")
+            KERNEL_PATCHLEVEL=$(sed -n 's/^PATCHLEVEL = //p' "$KERNEL_MAKEFILE")
+            KERNEL_SUBLEVEL=$(sed -n 's/^SUBLEVEL = //p' "$KERNEL_MAKEFILE")
+            echo "kernel_release=${KERNEL_VERSION}.${KERNEL_PATCHLEVEL}.${KERNEL_SUBLEVEL}"
             echo "device_modules_repo=Mayuri-Chan/MTK_kernel_device_modules_6.6"
             echo "device_modules_branch=lineage-22.1"
             echo "device_modules_commit=$(git -C "$RUNNER_TEMP/mtk/kernel_device_modules-6.6" rev-parse HEAD)"
